@@ -3,22 +3,27 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <meta http-equiv="Content-Security-Policy" content="default-src 'self' https:; script-src 'self' 'unsafe-inline' https://cdn.tailwindcss.com https://cdn.jsdelivr.net; style-src 'self' 'unsafe-inline' https://cdnjs.cloudflare.com https://fonts.googleapis.com; font-src 'self' https://cdnjs.cloudflare.com https://fonts.gstatic.com; img-src 'self' data: https:;">
+    <!-- CSP: จำกัด connect-src เฉพาะโดเมน Supabase ของระบบ และตัด inline event handlers ออกทั้งหมดแล้ว
+         หมายเหตุสำหรับ Production: เมื่อ build Tailwind เป็นไฟล์ CSS และย้าย <script> ออกเป็นไฟล์ .js แยก
+         สามารถลบ 'unsafe-inline' และ https://cdn.tailwindcss.com ออกจาก CSP ได้ทันที -->
+    <meta http-equiv="Content-Security-Policy" content="default-src 'self' https:; script-src 'self' 'unsafe-inline' https://cdn.tailwindcss.com https://cdn.jsdelivr.net; style-src 'self' 'unsafe-inline' https://cdnjs.cloudflare.com https://fonts.googleapis.com; font-src 'self' https://cdnjs.cloudflare.com https://fonts.gstatic.com; img-src 'self' data: https:; connect-src 'self' https://usoyugzgwrxipvptexzy.supabase.co; object-src 'none'; base-uri 'self';">
     <title>EdTechLists - ระบบจัดเก็บรายการสื่อดิจิทัลทางการศึกษา</title>
-    
-    <!-- Tailwind CSS -->
+
+    <!-- Tailwind CSS (สำหรับใช้งานแบบไฟล์เดียว หาก deploy ขึ้น production แนะนำให้ build เป็นไฟล์ CSS เพื่อตัด CDN และ 'unsafe-inline') -->
     <script src="https://cdn.tailwindcss.com"></script>
-    
+
     <!-- FontAwesome Icons -->
-    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
-    
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css" crossorigin="anonymous" referrerpolicy="no-referrer">
+
     <!-- Google Fonts: Prompt -->
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=Prompt:wght@300;400;500;600;700&display=swap" rel="stylesheet">
 
-    <!-- Supabase JS Client -->
-    <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+    <!-- Supabase JS Client (Pin เวอร์ชันเจาะจงที่รองรับ sb_publishable_ key)
+         หมายเหตุ SRI: สามารถสร้างค่า integrity="sha384-..." จริงได้ด้วยคำสั่ง:
+         curl -s https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.120.0/dist/umd/supabase.js | openssl dgst -sha384 -binary | openssl base64 -A -->
+    <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.120.0/dist/umd/supabase.js" crossorigin="anonymous"></script>
 
     <style>
         * { font-family: 'Prompt', sans-serif; }
@@ -43,18 +48,18 @@
         <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-20 flex items-center justify-between">
             <div class="flex items-center space-x-3">
                 <div class="w-12 h-12 rounded-xl bg-black border border-slate-800 flex items-center justify-center p-1.5 shadow-inner overflow-hidden">
-                    <img src="https://raw.githubusercontent.com/textbook-TH/Delete-User/main/logo.png" alt="Logo" class="w-full h-full object-contain">
+                    <img src="./logo.png" data-fallback-src="https://raw.githubusercontent.com/textbook-TH/Delete-User/main/logo.png" alt="Logo" class="app-logo-img w-full h-full object-contain">
                 </div>
                 <div>
                     <div class="flex items-center space-x-2">
-                        <span class="text-xl sm:text-2xl font-bold tracking-wide text-white">EdTechLists</span>                   
+                        <span class="text-xl sm:text-2xl font-bold tracking-wide text-white">EdTechLists</span>
                     </div>
                     <p class="text-xs text-blue-200/80 tracking-wider">ระบบจัดเก็บรายการสื่อดิจิทัลทางการศึกษา</p>
                 </div>
             </div>
 
             <nav class="flex items-center space-x-3">
-                <button id="navLogoutBtn" onclick="handleLogout()" class="hidden px-3 py-1.5 sm:px-3.5 sm:py-1.5 rounded-full text-xs sm:text-sm border border-slate-700 hover:border-red-500 hover:bg-red-500/10 text-slate-300 hover:text-red-300 transition flex items-center space-x-1.5">
+                <button type="button" id="navLogoutBtn" class="hidden px-3 py-1.5 sm:px-3.5 sm:py-1.5 rounded-full text-xs sm:text-sm border border-slate-700 hover:border-red-500 hover:bg-red-500/10 text-slate-300 hover:text-red-300 transition flex items-center space-x-1.5">
                     <i class="fa-solid fa-power-off"></i>
                     <span class="hidden sm:inline">ออกจากระบบ</span>
                 </button>
@@ -68,38 +73,41 @@
             <div class="bg-white rounded-2xl shadow-catalog border border-slate-200 overflow-hidden">
                 <div class="bg-catalog-gradient p-6 text-white text-center">
                     <div class="w-14 h-14 bg-black border border-slate-800 rounded-full mx-auto flex items-center justify-center p-2 mb-3 shadow-inner overflow-hidden">
-                        <img src="https://raw.githubusercontent.com/textbook-TH/Delete-User/main/logo.png" alt="Logo" class="w-full h-full object-contain">
+                        <img src="./logo.png" data-fallback-src="https://raw.githubusercontent.com/textbook-TH/Delete-User/main/logo.png" alt="Logo" class="app-logo-img w-full h-full object-contain">
                     </div>
                     <h2 class="text-xl font-bold">เข้าสู่ระบบ</h2>
                     <p class="text-xs text-blue-100/80 mt-1">Admin เท่านั้นที่สามารถจัดการข้อมูลได้</p>
                 </div>
 
-                <form onsubmit="handleLoginSubmit(event)" class="p-6 space-y-4">
+                <form id="loginForm" class="p-6 space-y-4">
                     <div>
-                        <label class="block text-xs font-semibold text-slate-700 mb-1">อีเมลผู้ดูแลระบบ</label>
+                        <label for="adminEmail" class="block text-xs font-semibold text-slate-700 mb-1">อีเมลผู้ดูแลระบบ</label>
                         <div class="relative">
-                            <i class="fa-solid fa-envelope absolute left-3 top-3 text-slate-400 text-sm"></i>
-                            <input type="email" id="adminEmail" required oninvalid="this.setCustomValidity('กรุณากรอกข้อมูล')" oninput="this.setCustomValidity('')" placeholder="admin@kmitl.ac.th" class="w-full pl-9 pr-3 py-2.5 rounded-xl border border-slate-300 text-sm focus:ring-2 focus:ring-amber-500 focus:outline-none">
+                            <i class="fa-solid fa-envelope absolute left-3 top-3 text-slate-400 text-sm" aria-hidden="true"></i>
+                            <input type="email" id="adminEmail" name="email" autocomplete="email" required placeholder="admin@kmitl.ac.th" class="w-full pl-9 pr-3 py-2.5 rounded-xl border border-slate-300 text-sm focus:ring-2 focus:ring-amber-500 focus:outline-none">
                         </div>
                     </div>
 
                     <div>
-                        <label class="block text-xs font-semibold text-slate-700 mb-1">รหัสผ่าน</label>
+                        <label for="adminPassword" class="block text-xs font-semibold text-slate-700 mb-1">รหัสผ่าน</label>
                         <div class="relative">
-                            <i class="fa-solid fa-key absolute left-3 top-3 text-slate-400 text-sm"></i>
-                            <input type="password" id="adminPassword" required oninvalid="this.setCustomValidity('กรุณากรอกข้อมูล')" oninput="this.setCustomValidity('')" placeholder="••••••••" class="w-full pl-9 pr-10 py-2.5 rounded-xl border border-slate-300 text-sm focus:ring-2 focus:ring-amber-500 focus:outline-none">
+                            <i class="fa-solid fa-key absolute left-3 top-3 text-slate-400 text-sm" aria-hidden="true"></i>
+                            <input type="password" id="adminPassword" name="password" autocomplete="current-password" required placeholder="••••••••" class="w-full pl-9 pr-10 py-2.5 rounded-xl border border-slate-300 text-sm focus:ring-2 focus:ring-amber-500 focus:outline-none">
+                            <button type="button" id="togglePasswordBtn" aria-label="แสดงรหัสผ่าน" aria-pressed="false" class="absolute right-3 top-2.5 text-slate-400 hover:text-slate-600 focus:outline-none p-0.5 transition">
+                                <i id="togglePasswordIcon" class="fa-solid fa-eye text-sm" aria-hidden="true"></i>
+                            </button>
                         </div>
                     </div>
 
-                    <button type="submit" class="w-full py-3 rounded-xl bg-amber-600 hover:bg-amber-500 text-white font-semibold text-sm shadow-md transition flex items-center justify-center space-x-2">
-                        <i class="fa-solid fa-shield-halved"></i>
-                        <span>เข้าสู่ระบบ</span>
+                    <button type="submit" id="loginSubmitBtn" class="w-full py-3 rounded-xl bg-amber-600 hover:bg-amber-500 text-white font-semibold text-sm shadow-md transition flex items-center justify-center space-x-2">
+                        <i id="loginSubmitIcon" class="fa-solid fa-shield-halved" aria-hidden="true"></i>
+                        <span id="loginSubmitText">เข้าสู่ระบบ</span>
                     </button>
 
                     <div id="resendBlock" class="hidden pt-3 border-t border-slate-200 text-center">
                         <p class="text-xs text-amber-700 font-medium mb-2">ยังไม่ได้รับอีเมลยืนยัน หรือติดสถานะรอการยืนยัน?</p>
-                        <button type="button" onclick="resendConfirmationEmail()" class="w-full py-2 px-3 rounded-xl bg-amber-50 hover:bg-amber-100 text-amber-800 border border-amber-300 text-xs font-semibold transition">
-                            <i class="fa-solid fa-paper-plane mr-1"></i> กดส่งอีเมลยืนยันอีกครั้ง
+                        <button type="button" id="resendEmailBtn" class="w-full py-2 px-3 rounded-xl bg-amber-50 hover:bg-amber-100 text-amber-800 border border-amber-300 text-xs font-semibold transition">
+                            <i class="fa-solid fa-paper-plane mr-1" aria-hidden="true"></i> กดส่งอีเมลยืนยันอีกครั้ง
                         </button>
                     </div>
                 </form>
@@ -110,15 +118,16 @@
         <section id="adminDashboardSection" class="hidden max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8">
             <div class="bg-white rounded-2xl p-6 shadow-catalog border border-slate-100 mb-6 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
                 <div>
-                    <h1 class="text-2xl font-bold text-slate-800">รายชื่อผู้ขอใช้บริการ</h1>                   
+                    <h1 class="text-2xl font-bold text-slate-800">รายชื่อผู้ขอใช้บริการ</h1>
                 </div>
                 <div class="flex items-center space-x-2 w-full sm:w-auto">
                     <div class="relative flex-grow sm:w-64">
-                        <i class="fa-solid fa-magnifying-glass absolute left-3 top-3 text-slate-400 text-xs"></i>
-                        <input type="text" id="userSearchInput" oninput="filterUsers()" placeholder="ค้นหาชื่อ หรืออีเมล..." class="w-full pl-8 pr-3 py-2 rounded-xl border border-slate-300 text-xs focus:ring-2 focus:ring-amber-500 focus:outline-none">
+                        <label for="userSearchInput" class="sr-only">ค้นหาชื่อ หรืออีเมล</label>
+                        <i class="fa-solid fa-magnifying-glass absolute left-3 top-3 text-slate-400 text-xs" aria-hidden="true"></i>
+                        <input type="text" id="userSearchInput" placeholder="ค้นหาชื่อ หรืออีเมล..." class="w-full pl-8 pr-3 py-2 rounded-xl border border-slate-300 text-xs focus:ring-2 focus:ring-amber-500 focus:outline-none">
                     </div>
-                    <button onclick="fetchUsersData()" class="px-3.5 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-semibold transition flex items-center space-x-1">
-                        <i class="fa-solid fa-arrows-rotate"></i>
+                    <button type="button" id="refreshUsersBtn" class="px-3.5 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-semibold transition flex items-center space-x-1">
+                        <i id="refreshUsersIcon" class="fa-solid fa-arrows-rotate" aria-hidden="true"></i>
                         <span class="hidden sm:inline">รีเฟรช</span>
                     </button>
                 </div>
@@ -134,7 +143,7 @@
                                 <th class="py-3.5 px-4 font-semibold">อีเมลผู้ขอใช้บริการ</th>
                                 <th class="py-3.5 px-4 font-semibold text-center">
                                     <span class="hidden sm:inline">การจัดการ</span>
-                                    <i class="fa-solid fa-sliders sm:hidden text-slate-600 text-sm" title="การจัดการ"></i>
+                                    <i class="fa-solid fa-sliders sm:hidden text-slate-600 text-sm" title="การจัดการ" aria-label="การจัดการ"></i>
                                 </th>
                             </tr>
                         </thead>
@@ -162,41 +171,31 @@
     </footer>
 
     <!-- POPUP MODAL SYSTEM -->
-    <div id="customModal" class="modal-backdrop fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/60 backdrop-blur-sm opacity-0 pointer-events-none">
+    <div id="customModal" role="dialog" aria-modal="true" aria-labelledby="modalTitle" aria-describedby="modalMessage" aria-hidden="true" class="modal-backdrop fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/60 backdrop-blur-sm opacity-0 pointer-events-none">
         <div id="modalContent" class="modal-card bg-white rounded-3xl shadow-2xl border border-slate-100 max-w-sm w-full p-6 text-center transform scale-95 opacity-0">
-            
+
             <div id="modalIconContainer" class="w-16 h-16 rounded-2xl mx-auto flex items-center justify-center mb-4 transition-all duration-300">
-                <i id="modalIcon" class="text-3xl"></i>
+                <i id="modalIcon" class="text-3xl" aria-hidden="true"></i>
             </div>
 
             <h3 id="modalTitle" class="text-lg font-bold text-slate-800 mb-2 tracking-tight"></h3>
             <p id="modalMessage" class="text-sm text-slate-600 mb-6 leading-relaxed font-normal"></p>
 
-            <div id="modalActions" class="flex items-center justify-center space-x-3">
-                <button id="modalPrimaryBtn" class="w-full py-2.5 px-4 rounded-xl bg-slate-900 hover:bg-slate-800 active:scale-95 text-white font-semibold text-xs shadow-md transition-all duration-150">
-                    ตกลง
-                </button>
-            </div>
+            <div id="modalActions" class="flex items-center justify-center space-x-3"></div>
         </div>
     </div>
 
     <script>
-        // Helper Function สำหรับป้องกัน XSS
-        function escapeHTML(str) {
-            if (str === null || str === undefined) return '';
-            return String(str)
-                .replace(/&/g, '&amp;')
-                .replace(/</g, '&lt;')
-                .replace(/>/g, '&gt;')
-                .replace(/"/g, '&quot;')
-                .replace(/'/g, '&#39;');
-        }
-
-        // Supabase API Integration Config
+        // =========================================================================
+        // Supabase API Integration Config (คงค่าและโครงสร้างเดิม 100%)
+        // =========================================================================
         const SUPABASE_URL = "https://usoyugzgwrxipvptexzy.supabase.co";
         const SUPABASE_KEY = "sb_publishable_myZ5ASl47F8P4xigTF4Wrg_CpCz_BPh";
-        let supabaseClient = null;
 
+        // ชื่อ Edge Function สำหรับลบผู้ใช้ทั้งใน auth.users และ profiles (ใช้ service_role + ON DELETE CASCADE)
+        const DELETE_USER_EDGE_FUNCTION = "delete-user";
+
+        let supabaseClient = null;
         try {
             if (typeof supabase !== 'undefined' && supabase.createClient) {
                 supabaseClient = supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
@@ -205,87 +204,324 @@
             console.error("Supabase Client Init Error:", e);
         }
 
-        let currentAdminUser = null;
-        let allUsersList = [];
-        let filteredUsersList = [];
+        // =========================================================================
+        // Application State (ควบคุมการดึงข้อมูลและป้องกันการโหลดซ้ำ)
+        // =========================================================================
         let currentPage = 1;
         const pageSize = 20;
+        let currentSearchQuery = '';
+        let searchDebounceTimer = null;
+        let latestFetchRequestId = 0;
 
+        // Auth & UI State Flags
+        let isAuthenticatedAdmin = false;
+        let isHandlingManualLogin = false;
+        let isCheckingSession = false;
+        let isSubmittingLogin = false;
+        let isFetchingUsers = false;
+
+        // Modal State
+        let modalCloseTimer = null;
+        let isModalOpen = false;
+
+        // =========================================================================
+        // Initialization & Event Binding (ไม่ใช้ inline event handlers ใน HTML)
+        // =========================================================================
         window.addEventListener('DOMContentLoaded', async () => {
+            setupLogoFallbacks();
+            bindUIEvents();
+            setupAuthStateListener();
             await checkAdminSession();
         });
 
-        // ฟังก์ชันเช็คสิทธิ์ผู้ดูแลระบบ อ้างอิงสิทธิ์จาก user_metadata / app_metadata ใน Supabase Auth โดยตรง
+        /**
+         * รองรับโลโก้ในโปรเจกต์ (./logo.png) พร้อม fallback กรณียังไม่ได้วางไฟล์โลโก้ในเครื่อง
+         */
+        function setupLogoFallbacks() {
+            const logoImages = document.querySelectorAll('.app-logo-img');
+            logoImages.forEach((img) => {
+                const applyFallback = () => {
+                    const fallback = img.getAttribute('data-fallback-src');
+                    if (fallback && img.src !== fallback) {
+                        img.src = fallback;
+                    }
+                };
+
+                // กรณีรูปโหลดพลาดไปก่อนเกิดเหตุการณ์ DOMContentLoaded
+                if (img.complete && img.naturalWidth === 0) {
+                    applyFallback();
+                    return;
+                }
+
+                img.addEventListener('error', applyFallback, { once: true });
+            });
+        }
+
+        /**
+         * ผูก Event Listener ทั้งหมดของ UI (Login, Search, Refresh, Logout, Password Toggle, Modal Accessibility)
+         */
+        function bindUIEvents() {
+            const loginForm = document.getElementById('loginForm');
+            const adminEmail = document.getElementById('adminEmail');
+            const adminPassword = document.getElementById('adminPassword');
+            const togglePasswordBtn = document.getElementById('togglePasswordBtn');
+            const resendEmailBtn = document.getElementById('resendEmailBtn');
+            const navLogoutBtn = document.getElementById('navLogoutBtn');
+            const userSearchInput = document.getElementById('userSearchInput');
+            const refreshUsersBtn = document.getElementById('refreshUsersBtn');
+            const customModal = document.getElementById('customModal');
+
+            // Custom Thai HTML5 Validation Messages
+            [adminEmail, adminPassword].forEach((inputEl) => {
+                if (!inputEl) return;
+                inputEl.addEventListener('invalid', () => {
+                    inputEl.setCustomValidity('กรุณากรอกข้อมูล');
+                });
+                inputEl.addEventListener('input', () => {
+                    inputEl.setCustomValidity('');
+                });
+            });
+
+            if (loginForm) {
+                loginForm.addEventListener('submit', handleLoginSubmit);
+            }
+
+            // ปุ่มแสดง/ซ่อนรหัสผ่าน
+            if (togglePasswordBtn && adminPassword) {
+                togglePasswordBtn.addEventListener('click', () => {
+                    const isHidden = adminPassword.type === 'password';
+                    adminPassword.type = isHidden ? 'text' : 'password';
+
+                    const icon = document.getElementById('togglePasswordIcon');
+                    if (icon) {
+                        icon.className = isHidden ? 'fa-solid fa-eye-slash text-sm' : 'fa-solid fa-eye text-sm';
+                    }
+                    togglePasswordBtn.setAttribute('aria-label', isHidden ? 'ซ่อนรหัสผ่าน' : 'แสดงรหัสผ่าน');
+                    togglePasswordBtn.setAttribute('aria-pressed', String(isHidden));
+                });
+            }
+
+            if (resendEmailBtn) {
+                resendEmailBtn.addEventListener('click', resendConfirmationEmail);
+            }
+
+            if (navLogoutBtn) {
+                navLogoutBtn.addEventListener('click', handleLogout);
+            }
+
+            // ค้นหาฝั่งเซิร์ฟเวอร์พร้อม Debounce เพื่อไม่ให้ยิง Request ถี่เกินไป
+            if (userSearchInput) {
+                userSearchInput.addEventListener('input', handleSearchInput);
+            }
+
+            if (refreshUsersBtn) {
+                refreshUsersBtn.addEventListener('click', () => {
+                    if (!isFetchingUsers) {
+                        fetchUsersData();
+                    }
+                });
+            }
+
+            // ปิด Modal เมื่อคลิกพื้นหลัง (Backdrop)
+            if (customModal) {
+                customModal.addEventListener('click', (e) => {
+                    if (e.target === customModal && isModalOpen) {
+                        closePopup();
+                    }
+                });
+            }
+
+            // ปิด Modal เมื่อกดปุ่ม Escape
+            document.addEventListener('keydown', (e) => {
+                if (e.key === 'Escape' && isModalOpen) {
+                    closePopup();
+                }
+            });
+        }
+
+        /**
+         * ตรวจสอบการเชื่อมต่อ Supabase Client และแจ้งเตือนผ่าน Popup หากเชื่อมต่อไม่ได้ (ไม่ return เงียบ)
+         */
+        function ensureSupabaseClient() {
+            if (!supabaseClient) {
+                showPopup(
+                    "ไม่สามารถเชื่อมต่อระบบได้",
+                    "ไม่สามารถเชื่อมต่อกับฐานข้อมูล Supabase ได้ในขณะนี้ กรุณารีเฟรชหน้าเว็บหรือตรวจสอบการเชื่อมต่ออินเทอร์เน็ต",
+                    "error"
+                );
+                return false;
+            }
+            return true;
+        }
+
+        // =========================================================================
+        // Authentication & Authorization (ใช้ app_metadata อย่างเดียว + auth.getUser())
+        // =========================================================================
+
+        /**
+         * ตรวจสอบสิทธิ์ผู้ดูแลระบบจาก app_metadata เท่านั้น (ป้องกันการแก้ไข user_metadata จากฝั่ง client)
+         * หมายเหตุ: ควรตรวจสอบ RLS Policy ใน Supabase ให้เช็กจาก auth.jwt() -> 'app_metadata' ด้วยเช่นกัน
+         */
         function checkUserIsAdmin(user) {
-            if (!user) return false;
-
-            // ตรวจสอบจาก user_metadata และ app_metadata
-            const role = user.user_metadata?.role || user.app_metadata?.role;
-            const isAdminFlag = user.user_metadata?.is_admin || user.app_metadata?.is_admin;
-
+            if (!user || !user.app_metadata) return false;
+            const role = user.app_metadata.role;
+            const isAdminFlag = user.app_metadata.is_admin;
             return role === 'admin' || isAdminFlag === true;
         }
 
-        async function checkAdminSession() {
+        /**
+         * ติดตามสถานะการเข้าสู่ระบบแบบเรียลไทม์ (เช่น session หมดอายุ หรือออกจากระบบจากแท็บอื่น)
+         * และป้องกันการโหลดข้อมูลซ้ำเมื่อเกิด INITIAL_SESSION หรือ TOKEN_REFRESHED
+         */
+        function setupAuthStateListener() {
             if (!supabaseClient) return;
-            const { data: { session } } = await supabaseClient.auth.getSession();
-            
-            if (session && session.user) {
-                const isAdmin = checkUserIsAdmin(session.user);
-                if (isAdmin) {
-                    currentAdminUser = session.user;
+
+            supabaseClient.auth.onAuthStateChange((event, session) => {
+                // ออกจากระบบหรือ Session หมดอายุ -> กลับหน้า Login ทันที
+                if (event === 'SIGNED_OUT' || !session) {
+                    if (isAuthenticatedAdmin) {
+                        resetDashboardState();
+                        showLoginGate();
+                    }
+                    return;
+                }
+
+                // กรณีเข้าสู่ระบบจากแท็บอื่น (ไม่ใช่การกดล็อกอินเองในแท็บนี้ และยังไม่เคยยืนยันสิทธิ์)
+                if (event === 'SIGNED_IN' && !isHandlingManualLogin && !isAuthenticatedAdmin) {
+                    // ใช้ setTimeout(0) เพื่อหลีกเลี่ยง deadlock ใน callback ของ supabase-js v2
+                    setTimeout(() => {
+                        checkAdminSession();
+                    }, 0);
+                }
+                // ละเว้น INITIAL_SESSION และ TOKEN_REFRESHED เพื่อป้องกันการโหลดข้อมูลซ้ำ
+            });
+        }
+
+        /**
+         * ตรวจสอบ Session ปัจจุบันกับ Supabase Auth Server โดยตรงด้วย auth.getUser()
+         */
+        async function checkAdminSession() {
+            if (isCheckingSession) return;
+            if (!ensureSupabaseClient()) {
+                showLoginGate();
+                return;
+            }
+
+            isCheckingSession = true;
+            try {
+                // ตรวจสอบเบื้องต้นว่ามี session อยู่ในเครื่องหรือไม่ เพื่อลด error call เมื่อยังไม่เคยล็อกอิน
+                const { data: { session } } = await supabaseClient.auth.getSession();
+                if (!session) {
+                    isAuthenticatedAdmin = false;
+                    showLoginGate();
+                    return;
+                }
+
+                // ยืนยันความถูกต้องของ token และสิทธิ์ล่าสุดกับเซิร์ฟเวอร์โดยตรง
+                const { data: { user }, error } = await supabaseClient.auth.getUser();
+
+                if (error || !user) {
+                    isAuthenticatedAdmin = false;
+                    showLoginGate();
+                    return;
+                }
+
+                if (checkUserIsAdmin(user)) {
+                    isAuthenticatedAdmin = true;
                     showDashboard();
                     await fetchUsersData();
                 } else {
+                    isAuthenticatedAdmin = false;
                     await supabaseClient.auth.signOut();
                     showPopup("ปฏิเสธการเข้าถึง", "บัญชีของคุณไม่มีสิทธิ์ผู้ดูแลระบบ (Admin)", "error");
                     showLoginGate();
                 }
-            } else {
+            } catch (err) {
+                console.error("Session check error:", err);
+                isAuthenticatedAdmin = false;
                 showLoginGate();
+            } finally {
+                isCheckingSession = false;
+            }
+        }
+
+        /**
+         * ตั้งค่าสถานะ Loading / Disabled ของปุ่มเข้าสู่ระบบ
+         */
+        function setLoginLoadingState(isLoading) {
+            isSubmittingLogin = isLoading;
+            const btn = document.getElementById('loginSubmitBtn');
+            const icon = document.getElementById('loginSubmitIcon');
+            const text = document.getElementById('loginSubmitText');
+
+            if (!btn || !icon || !text) return;
+
+            btn.disabled = isLoading;
+            if (isLoading) {
+                btn.classList.add('opacity-70', 'cursor-not-allowed');
+                icon.className = 'fa-solid fa-spinner fa-spin';
+                text.textContent = 'กำลังเข้าสู่ระบบ...';
+            } else {
+                btn.classList.remove('opacity-70', 'cursor-not-allowed');
+                icon.className = 'fa-solid fa-shield-halved';
+                text.textContent = 'เข้าสู่ระบบ';
             }
         }
 
         async function handleLoginSubmit(e) {
             e.preventDefault();
+            if (isSubmittingLogin) return;
+            if (!ensureSupabaseClient()) return;
+
             const email = document.getElementById('adminEmail').value.trim();
             const password = document.getElementById('adminPassword').value;
 
-            if (!supabaseClient) return;
+            setLoginLoadingState(true);
+            isHandlingManualLogin = true;
 
             try {
                 const { data, error } = await supabaseClient.auth.signInWithPassword({ email, password });
-                
+
                 if (error) {
-                    if (error.message.includes("Email not confirmed")) {
+                    if (error.message && error.message.includes("Email not confirmed")) {
                         document.getElementById('resendBlock').classList.remove('hidden');
                         showPopup("แจ้งเตือน", "บัญชีนี้ยังไม่ได้ยืนยันอีเมล! กรุณากดส่งอีเมลยืนยันด้านล่าง", "warning");
                         return;
                     }
-                    if (error.message.toLowerCase().includes('invalid login credentials')) {
+                    if (error.message && error.message.toLowerCase().includes('invalid login credentials')) {
                         throw new Error('อีเมลหรือรหัสผ่านผิดพลาด');
                     }
                     throw error;
                 }
 
-                if (data.user) {
-                    const isAdmin = checkUserIsAdmin(data.user);
-                    if (isAdmin) {
-                        currentAdminUser = data.user;
-                        showPopup("เข้าสู่ระบบสำเร็จ", `ยินดีต้อนรับผู้ดูแลระบบ: ${escapeHTML(data.user.email)}`, "success");
+                if (data && data.user) {
+                    if (checkUserIsAdmin(data.user)) {
+                        isAuthenticatedAdmin = true;
+                        currentPage = 1;
+                        currentSearchQuery = '';
+                        const searchInput = document.getElementById('userSearchInput');
+                        if (searchInput) searchInput.value = '';
+
+                        showPopup("เข้าสู่ระบบสำเร็จ", `ยินดีต้อนรับผู้ดูแลระบบ: ${data.user.email || ''}`, "success");
                         showDashboard();
                         await fetchUsersData();
                     } else {
+                        isAuthenticatedAdmin = false;
                         await supabaseClient.auth.signOut();
                         showPopup("ปฏิเสธการเข้าถึง", "บัญชีนี้ไม่มีสิทธิ์เป็นผู้ดูแลระบบ (Admin)", "error");
                     }
                 }
             } catch (err) {
-                showPopup("เข้าสู่ระบบไม่สำเร็จ", err.message || "อีเมลหรือรหัสผ่านผิดพลาด", "error");
+                showPopup("เข้าสู่ระบบไม่สำเร็จ", (err && err.message) ? err.message : "อีเมลหรือรหัสผ่านผิดพลาด", "error");
+            } finally {
+                isHandlingManualLogin = false;
+                setLoginLoadingState(false);
             }
         }
 
         async function resendConfirmationEmail() {
+            if (!ensureSupabaseClient()) return;
+
             const email = document.getElementById('adminEmail').value.trim();
             if (!email) {
                 showPopup("แจ้งเตือน", "กรุณากรอกอีเมลก่อนกดส่ง", "warning");
@@ -298,79 +534,234 @@
                     email: email,
                 });
                 if (error) throw error;
-                showPopup("สำเร็จ", `ระบบส่งลิงก์ยืนยันไปยัง ${escapeHTML(email)} เรียบร้อยแล้ว!`, "success");
+                showPopup("สำเร็จ", `ระบบส่งลิงก์ยืนยันไปยัง ${email} เรียบร้อยแล้ว!`, "success");
             } catch (err) {
-                showPopup("เกิดข้อผิดพลาด", "ไม่สามารถส่งอีเมลได้: " + err.message, "error");
+                showPopup("เกิดข้อผิดพลาด", "ไม่สามารถส่งอีเมลได้: " + ((err && err.message) || "ไม่ทราบสาเหตุ"), "error");
             }
         }
 
-        // ดึงข้อมูลสมาชิกจากตาราง profiles
-        async function fetchUsersData() {
-            if (!supabaseClient) return;
-            try {
-                const { data, error } = await supabaseClient
-                    .from('profiles')
-                    .select('*')
-                    .eq('role', 'user')
-                    .order('created_at', { ascending: false });
-
-                if (!error && data) {
-                    allUsersList = data;
-                    filteredUsersList = [...allUsersList];
-                    currentPage = 1;
-                    renderPaginatedUsers();
-                } else if (error) {
-                    showPopup("ข้อผิดพลาด", "ไม่สามารถดึงข้อมูลได้: " + error.message, "error");
+        async function handleLogout() {
+            resetDashboardState();
+            if (supabaseClient) {
+                try {
+                    await supabaseClient.auth.signOut();
+                } catch (err) {
+                    console.error("Sign out error:", err);
                 }
-            } catch (e) {
-                console.error("Fetch users error:", e);
+            }
+            showLoginGate();
+        }
+
+        function resetDashboardState() {
+            isAuthenticatedAdmin = false;
+            currentPage = 1;
+            currentSearchQuery = '';
+            latestFetchRequestId++;
+            if (searchDebounceTimer) {
+                clearTimeout(searchDebounceTimer);
+                searchDebounceTimer = null;
+            }
+            const searchInput = document.getElementById('userSearchInput');
+            if (searchInput) searchInput.value = '';
+            const tbody = document.getElementById('usersTableBody');
+            if (tbody) tbody.textContent = '';
+            const infoText = document.getElementById('paginationInfo');
+            if (infoText) infoText.textContent = 'แสดง 0 รายการ';
+            const btnContainer = document.getElementById('paginationButtons');
+            if (btnContainer) btnContainer.textContent = '';
+        }
+
+        // =========================================================================
+        // Data Fetching, Server-side Search & Server-side Pagination
+        // =========================================================================
+
+        function setRefreshLoadingState(isLoading) {
+            isFetchingUsers = isLoading;
+            const refreshBtn = document.getElementById('refreshUsersBtn');
+            const refreshIcon = document.getElementById('refreshUsersIcon');
+            if (refreshBtn) {
+                refreshBtn.disabled = isLoading;
+                refreshBtn.classList.toggle('opacity-60', isLoading);
+            }
+            if (refreshIcon) {
+                refreshIcon.classList.toggle('fa-spin', isLoading);
             }
         }
 
-        function renderPaginatedUsers() {
-            const totalUsers = filteredUsersList.length;
-            const totalPages = Math.ceil(totalUsers / pageSize) || 1;
+        /**
+         * ดึงข้อมูลสมาชิกจากตาราง profiles โดยเลือกเฉพาะคอลัมน์ที่ใช้ (id, full_name, email)
+         * พร้อมทำ Server-side Search (.ilike) และ Server-side Pagination (.range) เพื่อรองรับข้อมูลเกิน 1,000 แถว
+         */
+        async function fetchUsersData() {
+            if (!ensureSupabaseClient()) return;
 
-            if (currentPage > totalPages) currentPage = totalPages;
-            if (currentPage < 1) currentPage = 1;
+            const requestId = ++latestFetchRequestId;
+            setRefreshLoadingState(true);
 
-            const startIndex = (currentPage - 1) * pageSize;
-            const endIndex = Math.min(startIndex + pageSize, totalUsers);
-            const paginatedData = filteredUsersList.slice(startIndex, endIndex);
+            try {
+                const from = (currentPage - 1) * pageSize;
+                const to = from + pageSize - 1;
 
-            renderUsersTable(paginatedData);
-            renderPaginationControls(totalUsers, totalPages, startIndex, endIndex);
+                let query = supabaseClient
+                    .from('profiles')
+                    .select('id, full_name, email', { count: 'exact' })
+                    .eq('role', 'user');
+
+                if (currentSearchQuery) {
+                    // ลบอักขระตัวคั่นของ PostgREST .or() และ escape \, %, _ เพื่อป้องกัน query พัง
+                    const safeSearch = currentSearchQuery
+                        .replace(/[,()]/g, ' ')
+                        .replace(/\\/g, '\\\\')
+                        .replace(/%/g, '\\%')
+                        .replace(/_/g, '\\_')
+                        .trim();
+
+                    if (safeSearch) {
+                        query = query.or(`full_name.ilike.%${safeSearch}%,email.ilike.%${safeSearch}%`);
+                    }
+                }
+
+                const { data, count, error } = await query
+                    .order('created_at', { ascending: false })
+                    .range(from, to);
+
+                // ป้องกัน Race Condition หากมีคำขอใหม่กว่าเสร็จไปแล้ว
+                if (requestId !== latestFetchRequestId) return;
+
+                if (error) {
+                    showPopup("ข้อผิดพลาด", "ไม่สามารถดึงข้อมูลได้: " + error.message, "error");
+                    return;
+                }
+
+                const rows = Array.isArray(data) ? data : [];
+                const totalUsers = typeof count === 'number' ? count : rows.length;
+                const totalPages = Math.ceil(totalUsers / pageSize) || 1;
+
+                // กรณีลบรายการสุดท้ายของหน้าปัจจุบันจนหน้าว่าง ให้ย้อนกลับไปหน้าสุดท้ายที่มีข้อมูล
+                if (rows.length === 0 && totalUsers > 0 && currentPage > totalPages) {
+                    currentPage = totalPages;
+                    setRefreshLoadingState(false);
+                    await fetchUsersData();
+                    return;
+                }
+
+                const startIndex = totalUsers === 0 ? 0 : from;
+                const endIndex = Math.min(from + rows.length, totalUsers);
+
+                renderUsersTable(rows);
+                renderPaginationControls(totalUsers, totalPages, startIndex, endIndex);
+            } catch (e) {
+                if (requestId !== latestFetchRequestId) return;
+                console.error("Fetch users error:", e);
+                showPopup("ข้อผิดพลาด", "เกิดข้อผิดพลาดในการเชื่อมต่อเพื่อดึงข้อมูล", "error");
+            } finally {
+                if (requestId === latestFetchRequestId) {
+                    setRefreshLoadingState(false);
+                }
+            }
         }
 
+        /**
+         * แสดงผลตารางด้วย DOM API + textContent + addEventListener ทั้งหมด (ป้องกัน XSS 100%)
+         * และแสดงชื่อผู้ขอใช้บริการใต้อีเมลบนหน้าจอมือถือ (sm:hidden)
+         */
         function renderUsersTable(list) {
             const tbody = document.getElementById('usersTableBody');
-            tbody.innerHTML = '';
+            tbody.textContent = '';
 
             if (list.length === 0) {
-                tbody.innerHTML = `<tr><td colspan="3" class="py-8 text-center text-slate-400">ไม่พบข้อมูลผู้ขอใช้บริการในระบบ</td></tr>`;
+                const emptyTr = document.createElement('tr');
+                const emptyTd = document.createElement('td');
+                emptyTd.colSpan = 3;
+                emptyTd.className = 'py-8 text-center text-slate-400';
+                emptyTd.textContent = 'ไม่พบข้อมูลผู้ขอใช้บริการในระบบ';
+                emptyTr.appendChild(emptyTd);
+                tbody.appendChild(emptyTr);
                 return;
             }
 
-            list.forEach(u => {
-                const tr = document.createElement('tr');
-                tr.className = "hover:bg-slate-50 transition border-b border-slate-100";
+            const fragment = document.createDocumentFragment();
 
-                tr.innerHTML = `
-                    <td class="py-3.5 px-4 font-semibold text-slate-800 hidden sm:table-cell">
-                        ${escapeHTML(u.full_name || 'ไม่ระบุชื่อ')}
-                    </td>
-                    <td class="py-3.5 px-4 text-slate-600 font-mono text-xs">
-                        ${escapeHTML(u.email || '-')}
-                    </td>
-                    <td class="py-3.5 px-4 text-center">
-                        <button onclick="confirmDeleteUser('${escapeHTML(u.id)}', '${escapeHTML(u.full_name || u.email)}')" class="px-2.5 py-1.5 sm:px-3.5 sm:py-1.5 rounded-lg border border-red-200 bg-red-50 hover:bg-red-100 text-red-600 hover:text-red-700 text-xs font-semibold transition inline-flex items-center space-x-1 shadow-sm active:scale-95" title="ลบข้อมูล">
-                            <i class="fa-solid fa-trash-can"></i>
-                            <span class="hidden sm:inline">ลบสมาชิก</span>
-                        </button>
-                    </td>
-                `;
-                tbody.appendChild(tr);
+            list.forEach((u) => {
+                const displayName = u.full_name || 'ไม่ระบุชื่อ';
+                const displayEmail = u.email || '-';
+
+                const tr = document.createElement('tr');
+                tr.className = 'hover:bg-slate-50 transition border-b border-slate-100';
+
+                // คอลัมน์ที่ 1: ชื่อ-นามสกุล (ซ่อนบนมือถือ)
+                const nameTd = document.createElement('td');
+                nameTd.className = 'py-3.5 px-4 font-semibold text-slate-800 hidden sm:table-cell';
+                nameTd.textContent = displayName;
+
+                // คอลัมน์ที่ 2: อีเมล + แสดงชื่อใต้อีเมลเฉพาะหน้าจอมือถือ
+                const emailTd = document.createElement('td');
+                emailTd.className = 'py-3.5 px-4 text-slate-600 font-mono text-xs';
+
+                const emailDiv = document.createElement('div');
+                emailDiv.textContent = displayEmail;
+                emailTd.appendChild(emailDiv);
+
+                const mobileNameDiv = document.createElement('div');
+                mobileNameDiv.className = 'sm:hidden text-xs font-semibold text-slate-800 mt-0.5 font-sans';
+                mobileNameDiv.textContent = displayName;
+                emailTd.appendChild(mobileNameDiv);
+
+                // คอลัมน์ที่ 3: ปุ่มลบสมาชิก (ใช้ addEventListener แทน onclick inline)
+                const actionTd = document.createElement('td');
+                actionTd.className = 'py-3.5 px-4 text-center';
+
+                const deleteBtn = document.createElement('button');
+                deleteBtn.type = 'button';
+                deleteBtn.className = 'px-2.5 py-1.5 sm:px-3.5 sm:py-1.5 rounded-lg border border-red-200 bg-red-50 hover:bg-red-100 text-red-600 hover:text-red-700 text-xs font-semibold transition inline-flex items-center space-x-1 shadow-sm active:scale-95';
+                deleteBtn.title = 'ลบข้อมูล';
+                deleteBtn.setAttribute('aria-label', `ลบสมาชิก ${u.full_name || u.email || ''}`);
+
+                const trashIcon = document.createElement('i');
+                trashIcon.className = 'fa-solid fa-trash-can';
+                trashIcon.setAttribute('aria-hidden', 'true');
+
+                const btnLabel = document.createElement('span');
+                btnLabel.className = 'hidden sm:inline';
+                btnLabel.textContent = 'ลบสมาชิก';
+
+                deleteBtn.appendChild(trashIcon);
+                deleteBtn.appendChild(btnLabel);
+
+                deleteBtn.addEventListener('click', () => {
+                    confirmDeleteUser(u.id, u.full_name || u.email || 'ไม่ระบุชื่อ');
+                });
+
+                actionTd.appendChild(deleteBtn);
+
+                tr.appendChild(nameTd);
+                tr.appendChild(emailTd);
+                tr.appendChild(actionTd);
+                fragment.appendChild(tr);
             });
+
+            tbody.appendChild(fragment);
+        }
+
+        /**
+         * สร้างช่วงเลขหน้าแบบย่อ เช่น [1, '...', 4, 5, 6, '...', 20]
+         */
+        function getPaginationRange(page, totalPages) {
+            if (totalPages <= 7) {
+                return Array.from({ length: totalPages }, (_, idx) => idx + 1);
+            }
+
+            const pages = [1];
+
+            if (page <= 3) {
+                pages.push(2, 3, 4, '...', totalPages);
+            } else if (page >= totalPages - 2) {
+                pages.push('...', totalPages - 3, totalPages - 2, totalPages - 1, totalPages);
+            } else {
+                pages.push('...', page - 1, page, page + 1, '...', totalPages);
+            }
+
+            return pages;
         }
 
         function renderPaginationControls(totalUsers, totalPages, startIndex, endIndex) {
@@ -378,76 +769,166 @@
             const btnContainer = document.getElementById('paginationButtons');
 
             if (totalUsers === 0) {
-                infoText.textContent = "แสดง 0 รายการ";
-                btnContainer.innerHTML = '';
+                infoText.textContent = 'แสดง 0 รายการ';
+                btnContainer.textContent = '';
                 return;
             }
 
             infoText.textContent = `แสดง ${startIndex + 1} - ${endIndex} จากทั้งหมด ${totalUsers} รายการ`;
-            btnContainer.innerHTML = '';
+            btnContainer.textContent = '';
 
+            // ปุ่มหน้าก่อนหน้า
             const prevBtn = document.createElement('button');
+            prevBtn.type = 'button';
+            prevBtn.setAttribute('aria-label', 'หน้าก่อนหน้า');
             prevBtn.className = `px-2.5 py-1 rounded-md text-xs font-medium border ${currentPage === 1 ? 'opacity-50 cursor-not-allowed bg-slate-100 text-slate-400' : 'bg-white hover:bg-slate-100 text-slate-700 border-slate-300'}`;
-            prevBtn.innerHTML = '<i class="fa-solid fa-chevron-left"></i>';
+            const prevIcon = document.createElement('i');
+            prevIcon.className = 'fa-solid fa-chevron-left';
+            prevIcon.setAttribute('aria-hidden', 'true');
+            prevBtn.appendChild(prevIcon);
             prevBtn.disabled = currentPage === 1;
-            prevBtn.onclick = () => { currentPage--; renderPaginatedUsers(); };
+            prevBtn.addEventListener('click', () => {
+                if (currentPage > 1) {
+                    currentPage--;
+                    fetchUsersData();
+                }
+            });
             btnContainer.appendChild(prevBtn);
 
-            for (let i = 1; i <= totalPages; i++) {
-                const pBtn = document.createElement('button');
-                pBtn.className = `px-3 py-1 rounded-md text-xs font-semibold border ${i === currentPage ? 'bg-amber-600 text-white border-amber-600' : 'bg-white hover:bg-slate-100 text-slate-700 border-slate-300'}`;
-                pBtn.textContent = i;
-                pBtn.onclick = () => { currentPage = i; renderPaginatedUsers(); };
-                btnContainer.appendChild(pBtn);
-            }
+            // ปุ่มเลขหน้าแบบช่วง (1 ... 4 5 6 ... 20)
+            const range = getPaginationRange(currentPage, totalPages);
+            range.forEach((item) => {
+                if (item === '...') {
+                    const ellipsis = document.createElement('span');
+                    ellipsis.className = 'px-2 py-1 text-xs text-slate-400 select-none';
+                    ellipsis.textContent = '...';
+                    ellipsis.setAttribute('aria-hidden', 'true');
+                    btnContainer.appendChild(ellipsis);
+                    return;
+                }
 
+                const pBtn = document.createElement('button');
+                pBtn.type = 'button';
+                pBtn.className = `px-3 py-1 rounded-md text-xs font-semibold border ${item === currentPage ? 'bg-amber-600 text-white border-amber-600' : 'bg-white hover:bg-slate-100 text-slate-700 border-slate-300'}`;
+                pBtn.textContent = String(item);
+                if (item === currentPage) {
+                    pBtn.setAttribute('aria-current', 'page');
+                }
+                pBtn.addEventListener('click', () => {
+                    if (currentPage !== item) {
+                        currentPage = item;
+                        fetchUsersData();
+                    }
+                });
+                btnContainer.appendChild(pBtn);
+            });
+
+            // ปุ่มหน้าถัดไป
             const nextBtn = document.createElement('button');
+            nextBtn.type = 'button';
+            nextBtn.setAttribute('aria-label', 'หน้าถัดไป');
             nextBtn.className = `px-2.5 py-1 rounded-md text-xs font-medium border ${currentPage === totalPages ? 'opacity-50 cursor-not-allowed bg-slate-100 text-slate-400' : 'bg-white hover:bg-slate-100 text-slate-700 border-slate-300'}`;
-            nextBtn.innerHTML = '<i class="fa-solid fa-chevron-right"></i>';
+            const nextIcon = document.createElement('i');
+            nextIcon.className = 'fa-solid fa-chevron-right';
+            nextIcon.setAttribute('aria-hidden', 'true');
+            nextBtn.appendChild(nextIcon);
             nextBtn.disabled = currentPage === totalPages;
-            nextBtn.onclick = () => { currentPage++; renderPaginatedUsers(); };
+            nextBtn.addEventListener('click', () => {
+                if (currentPage < totalPages) {
+                    currentPage++;
+                    fetchUsersData();
+                }
+            });
             btnContainer.appendChild(nextBtn);
         }
 
-        // ดำเนินการลบข้อมูลสมาชิกออกจากตาราง profiles
+        /**
+         * ดำเนินการลบสมาชิก:
+         * 1. เรียก Edge Function 'delete-user' (ที่ใช้ service_role ลบ auth.users + ON DELETE CASCADE ลบ profiles
+         *    และสามารถบันทึก audit log หรือทำ soft delete ในฝั่งเซิร์ฟเวอร์ได้ที่จุดนี้)
+         * 2. หากยังไม่ได้ deploy Edge Function 'delete-user' บน Supabase จะ fallback ไปลบแถวในตาราง profiles ตามเดิม
+         */
         function confirmDeleteUser(userId, userName) {
-            showConfirmPopup("ยืนยันการลบสมาชิก", `คุณแน่ใจหรือไม่ว่าต้องการลบสมาชิก <b>${userName}</b>`, async () => {
+            if (!ensureSupabaseClient()) return;
+
+            // สร้างข้อความยืนยันด้วย DOM เพื่อไม่ผ่าน innerHTML
+            const confirmMessageFragment = document.createDocumentFragment();
+            confirmMessageFragment.appendChild(document.createTextNode('คุณแน่ใจหรือไม่ว่าต้องการลบสมาชิก '));
+            const boldName = document.createElement('b');
+            boldName.textContent = userName;
+            confirmMessageFragment.appendChild(boldName);
+
+            showConfirmPopup("ยืนยันการลบสมาชิก", confirmMessageFragment, async () => {
+                if (!ensureSupabaseClient()) return;
+
                 try {
-                    const { data, error } = await supabaseClient
-                        .from('profiles')
-                        .delete()
-                        .eq('id', userId)
-                        .select();
+                    let deletedViaEdgeFunction = false;
 
-                    if (error) throw error;
+                    // พยายามลบผ่าน Edge Function ก่อน เพื่อลบบัญชีใน auth.users ให้สมบูรณ์
+                    try {
+                        const { data: fnData, error: fnError } = await supabaseClient.functions.invoke(
+                            DELETE_USER_EDGE_FUNCTION,
+                            { body: { userId } }
+                        );
 
-                    if (!data || data.length === 0) {
-                        showPopup("ลบไม่สำเร็จ", "ติดสิทธิ์ RLS ในฐานข้อมูล Supabase หรือไม่พบ ID นี้ในระบบ", "error");
-                        return;
+                        if (!fnError) {
+                            if (fnData && fnData.error) {
+                                throw new Error(fnData.error);
+                            }
+                            deletedViaEdgeFunction = true;
+                        } else {
+                            // ตรวจสอบว่า error เกิดจากยังไม่ได้ deploy Edge Function (404 / FunctionsFetchError) หรือเป็น error จริงจากสิทธิ์/เซิร์ฟเวอร์
+                            const status = fnError.context && fnError.context.status;
+                            const isFunctionUnavailable = fnError.name === 'FunctionsFetchError' || status === 404;
+
+                            if (!isFunctionUnavailable) {
+                                throw fnError;
+                            }
+                        }
+                    } catch (edgeErr) {
+                        const status = edgeErr && edgeErr.context && edgeErr.context.status;
+                        const isFunctionUnavailable = edgeErr && (edgeErr.name === 'FunctionsFetchError' || status === 404);
+                        if (!isFunctionUnavailable) {
+                            throw edgeErr;
+                        }
                     }
 
-                    showPopup("สำเร็จ", `ลบข้อมูลสมาชิกเรียบร้อยแล้ว`, "success");
+                    // Fallback: หากยังไม่มี Edge Function ให้ลบจากตาราง profiles ตามโครงสร้างเดิม
+                    if (!deletedViaEdgeFunction) {
+                        const { data, error } = await supabaseClient
+                            .from('profiles')
+                            .delete()
+                            .eq('id', userId)
+                            .select('id');
+
+                        if (error) throw error;
+
+                        if (!data || data.length === 0) {
+                            showPopup("ลบไม่สำเร็จ", "ติดสิทธิ์ RLS ในฐานข้อมูล Supabase หรือไม่พบ ID นี้ในระบบ", "error");
+                            return;
+                        }
+                    }
+
+                    showPopup("สำเร็จ", "ลบข้อมูลสมาชิกเรียบร้อยแล้ว", "success");
                     await fetchUsersData();
                 } catch (err) {
-                    showPopup("เกิดข้อผิดพลาด", "เกิดข้อผิดพลาดในการลบ: " + err.message, "error");
+                    showPopup("เกิดข้อผิดพลาด", "เกิดข้อผิดพลาดในการลบ: " + ((err && err.message) || "ไม่ทราบสาเหตุ"), "error");
                 }
             });
         }
 
-        function filterUsers() {
-            const query = document.getElementById('userSearchInput').value.trim().toLowerCase();
-            filteredUsersList = allUsersList.filter(u => 
-                (u.full_name && u.full_name.toLowerCase().includes(query)) ||
-                (u.email && u.email.toLowerCase().includes(query))
-            );
-            currentPage = 1;
-            renderPaginatedUsers();
-        }
-
-        async function handleLogout() {
-            if (supabaseClient) await supabaseClient.auth.signOut();
-            currentAdminUser = null;
-            showLoginGate();
+        function handleSearchInput(e) {
+            const value = e.target.value.trim();
+            if (searchDebounceTimer) {
+                clearTimeout(searchDebounceTimer);
+            }
+            searchDebounceTimer = setTimeout(() => {
+                if (value !== currentSearchQuery) {
+                    currentSearchQuery = value;
+                    currentPage = 1;
+                    fetchUsersData();
+                }
+            }, 350);
         }
 
         function showLoginGate() {
@@ -462,8 +943,20 @@
             document.getElementById('navLogoutBtn').classList.remove('hidden');
         }
 
-        /* POPUP MODAL SYSTEM */
+        // =========================================================================
+        // POPUP MODAL SYSTEM (ปลอดภัยจาก XSS 100% + แก้ Timer ซ้อน + Accessibility)
+        // =========================================================================
+
+        function cancelPendingModalClose() {
+            if (modalCloseTimer) {
+                clearTimeout(modalCloseTimer);
+                modalCloseTimer = null;
+            }
+        }
+
         function showPopup(title, message, type = 'info') {
+            cancelPendingModalClose();
+
             const modal = document.getElementById('customModal');
             const content = document.getElementById('modalContent');
             const iconBg = document.getElementById('modalIconContainer');
@@ -473,7 +966,7 @@
             const actionsEl = document.getElementById('modalActions');
 
             titleEl.textContent = title;
-            messageEl.innerHTML = message;
+            messageEl.textContent = message;
 
             if (type === 'success') {
                 iconBg.className = 'w-16 h-16 rounded-2xl mx-auto flex items-center justify-center mb-4 bg-emerald-50 text-emerald-500 ring-8 ring-emerald-500/10 shadow-sm';
@@ -489,18 +982,25 @@
                 icon.className = 'fa-solid fa-circle-info text-3xl';
             }
 
-            actionsEl.innerHTML = `
-                <button onclick="closePopup()" class="w-full py-2.5 px-4 rounded-xl bg-slate-900 hover:bg-slate-800 active:scale-95 text-white font-semibold text-xs shadow-md transition-all duration-150">
-                    ตกลง
-                </button>
-            `;
+            actionsEl.textContent = '';
+            const okBtn = document.createElement('button');
+            okBtn.type = 'button';
+            okBtn.className = 'w-full py-2.5 px-4 rounded-xl bg-slate-900 hover:bg-slate-800 active:scale-95 text-white font-semibold text-xs shadow-md transition-all duration-150';
+            okBtn.textContent = 'ตกลง';
+            okBtn.addEventListener('click', closePopup);
+            actionsEl.appendChild(okBtn);
 
+            isModalOpen = true;
+            modal.setAttribute('aria-hidden', 'false');
             modal.classList.remove('opacity-0', 'pointer-events-none');
             content.classList.remove('scale-95', 'opacity-0');
             content.classList.add('scale-100', 'opacity-100');
+            okBtn.focus();
         }
 
-        function showConfirmPopup(title, message, onConfirm) {
+        function showConfirmPopup(title, messageContent, onConfirm) {
+            cancelPendingModalClose();
+
             const modal = document.getElementById('customModal');
             const content = document.getElementById('modalContent');
             const iconBg = document.getElementById('modalIconContainer');
@@ -510,39 +1010,59 @@
             const actionsEl = document.getElementById('modalActions');
 
             titleEl.textContent = title;
-            messageEl.innerHTML = message;
+            messageEl.textContent = '';
+            if (messageContent instanceof Node) {
+                messageEl.appendChild(messageContent);
+            } else {
+                messageEl.textContent = String(messageContent || '');
+            }
 
             iconBg.className = 'w-16 h-16 rounded-2xl mx-auto flex items-center justify-center mb-4 bg-red-50 text-red-500 ring-8 ring-red-500/10 shadow-sm';
             icon.className = 'fa-solid fa-trash-can text-3xl';
 
-            actionsEl.innerHTML = `
-                <button id="cancelModalBtn" onclick="closePopup()" class="w-full py-2.5 px-4 rounded-xl bg-slate-100 hover:bg-slate-200 active:scale-95 text-slate-700 font-semibold text-xs transition-all duration-150">
-                    ยกเลิก
-                </button>
-                <button id="confirmModalBtn" class="w-full py-2.5 px-4 rounded-xl bg-red-600 hover:bg-red-700 active:scale-95 text-white font-semibold text-xs shadow-md shadow-red-500/20 transition-all duration-150">
-                    ยืนยันการลบ
-                </button>
-            `;
+            actionsEl.textContent = '';
 
-            document.getElementById('confirmModalBtn').onclick = async () => {
+            const cancelBtn = document.createElement('button');
+            cancelBtn.type = 'button';
+            cancelBtn.id = 'cancelModalBtn';
+            cancelBtn.className = 'w-full py-2.5 px-4 rounded-xl bg-slate-100 hover:bg-slate-200 active:scale-95 text-slate-700 font-semibold text-xs transition-all duration-150';
+            cancelBtn.textContent = 'ยกเลิก';
+            cancelBtn.addEventListener('click', closePopup);
+
+            const confirmBtn = document.createElement('button');
+            confirmBtn.type = 'button';
+            confirmBtn.id = 'confirmModalBtn';
+            confirmBtn.className = 'w-full py-2.5 px-4 rounded-xl bg-red-600 hover:bg-red-700 active:scale-95 text-white font-semibold text-xs shadow-md shadow-red-500/20 transition-all duration-150';
+            confirmBtn.textContent = 'ยืนยันการลบ';
+            confirmBtn.addEventListener('click', async () => {
                 closePopup();
                 if (onConfirm) await onConfirm();
-            };
+            });
 
+            actionsEl.appendChild(cancelBtn);
+            actionsEl.appendChild(confirmBtn);
+
+            isModalOpen = true;
+            modal.setAttribute('aria-hidden', 'false');
             modal.classList.remove('opacity-0', 'pointer-events-none');
             content.classList.remove('scale-95', 'opacity-0');
             content.classList.add('scale-100', 'opacity-100');
+            cancelBtn.focus();
         }
 
         function closePopup() {
             const modal = document.getElementById('customModal');
             const content = document.getElementById('modalContent');
 
+            isModalOpen = false;
+            modal.setAttribute('aria-hidden', 'true');
             content.classList.remove('scale-100', 'opacity-100');
             content.classList.add('scale-95', 'opacity-0');
 
-            setTimeout(() => {
+            cancelPendingModalClose();
+            modalCloseTimer = setTimeout(() => {
                 modal.classList.add('opacity-0', 'pointer-events-none');
+                modalCloseTimer = null;
             }, 150);
         }
     </script>

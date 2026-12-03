@@ -3,10 +3,26 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <!-- CSP: จำกัด connect-src เฉพาะโดเมน Supabase ของระบบ และตัด inline event handlers ออกทั้งหมดแล้ว
-         หมายเหตุสำหรับ Production: เมื่อ build Tailwind เป็นไฟล์ CSS และย้าย <script> ออกเป็นไฟล์ .js แยก
-         สามารถลบ 'unsafe-inline' และ https://cdn.tailwindcss.com ออกจาก CSP ได้ทันที -->
-    <meta http-equiv="Content-Security-Policy" content="default-src 'self' https:; script-src 'self' 'unsafe-inline' https://cdn.tailwindcss.com https://cdn.jsdelivr.net; style-src 'self' 'unsafe-inline' https://cdnjs.cloudflare.com https://fonts.googleapis.com; font-src 'self' https://cdnjs.cloudflare.com https://fonts.gstatic.com; img-src 'self' data: https:; connect-src 'self' https://usoyugzgwrxipvptexzy.supabase.co; object-src 'none'; base-uri 'self';">
+    <!-- CSP (ปรับให้แคบลง):
+         - default-src 'self' แทน 'self' https: (ไม่เปิดให้ทุกโดเมน https)
+         - script-src อนุญาต jsDelivr เฉพาะ path ของ supabase-js เวอร์ชันที่ pin ไว้ (ไม่เปิดทั้ง npm)
+         - img-src อนุญาตเฉพาะโดเมนของโลโก้สำรอง
+         - เพิ่ม form-action / frame-src / worker-src / manifest-src
+         - script-src ไม่ใช้ 'unsafe-inline' แล้ว: อนุญาตเฉพาะสคริปต์ในหน้านี้ผ่านค่า hash 'sha256-...'
+           สคริปต์แปลกปลอมที่ถูกแทรกเข้ามา (XSS) จะไม่ถูกรัน
+           ** สำคัญ: ถ้าแก้ไขโค้ดในแท็ก <script> ท้ายไฟล์ แม้แต่ช่องว่าง 1 ตัว ต้องคำนวณ hash ใหม่ ไม่เช่นนั้นสคริปต์จะไม่ทำงาน **
+           วิธีดูค่าใหม่: เปิดหน้าเว็บ > DevTools Console จะมีข้อความ "Refused to execute inline script ... 'sha256-XXXX'"
+           ให้นำค่า 'sha256-XXXX' นั้นมาแทนค่าเดิมด้านล่าง
+           และห้ามให้ Hosting/เครื่องมือ minify แก้ไขเนื้อหาสคริปต์ในไฟล์นี้
+         หมายเหตุ: frame-ancestors (กัน Clickjacking) ใช้ผ่าน <meta> ไม่ได้ ต้องตั้งเป็น HTTP Header ที่ Hosting
+         ตัวอย่าง Header ที่ควรตั้ง: Content-Security-Policy: frame-ancestors 'none'; และ X-Frame-Options: DENY
+         เมื่อ build Tailwind เป็นไฟล์ CSS และย้าย <script> ออกเป็นไฟล์ .js แยก สามารถลบ 'unsafe-inline' และ https://cdn.tailwindcss.com ได้ -->
+    <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'sha256-p+VOnOBb//cCkIhepA/58HN3koA4PVWTBBRwQze/7kg=' https://cdn.tailwindcss.com https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.120.0/; style-src 'self' 'unsafe-inline' https://cdnjs.cloudflare.com https://fonts.googleapis.com; font-src 'self' https://cdnjs.cloudflare.com https://fonts.gstatic.com; img-src 'self' data: https://raw.githubusercontent.com; connect-src 'self' https://usoyugzgwrxipvptexzy.supabase.co; frame-src 'none'; worker-src 'none'; manifest-src 'self'; form-action 'self'; object-src 'none'; base-uri 'self';">
+    <!-- หน้าผู้ดูแลระบบ: ไม่ให้ Search Engine เก็บข้อมูล และไม่ส่ง URL เต็มไปยังเว็บภายนอก -->
+    <meta name="robots" content="noindex, nofollow">
+    <meta name="referrer" content="strict-origin-when-cross-origin">
+    <meta name="description" content="EdTechLists - ระบบจัดเก็บรายการสื่อดิจิทัลทางการศึกษา">
+    <link rel="icon" href="./logo.png">
     <title>EdTechLists - ระบบจัดเก็บรายการสื่อดิจิทัลทางการศึกษา</title>
 
     <!-- Tailwind CSS (สำหรับใช้งานแบบไฟล์เดียว หาก deploy ขึ้น production แนะนำให้ build เป็นไฟล์ CSS เพื่อตัด CDN และ 'unsafe-inline') -->
@@ -21,8 +37,10 @@
     <link href="https://fonts.googleapis.com/css2?family=Prompt:wght@300;400;500;600;700&display=swap" rel="stylesheet">
 
     <!-- Supabase JS Client (Pin เวอร์ชันเจาะจงที่รองรับ sb_publishable_ key)
-         หมายเหตุ SRI: สามารถสร้างค่า integrity="sha384-..." จริงได้ด้วยคำสั่ง:
-         curl -s https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.120.0/dist/umd/supabase.js | openssl dgst -sha384 -binary | openssl base64 -A -->
+         SRI: ก่อน deploy ให้สร้างค่าด้วยคำสั่งด้านล่าง แล้วเติม integrity="sha384-ค่าที่ได้" ในแท็ก <script> นี้
+         (ห้ามใส่ค่าที่เดา เพราะถ้าค่าไม่ตรง เบราว์เซอร์จะไม่โหลดสคริปต์และหน้าเว็บจะใช้งานไม่ได้)
+         curl -s https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.120.0/dist/umd/supabase.js | openssl dgst -sha384 -binary | openssl base64 -A
+         Font Awesome: คัดลอกค่า integrity ของ 6.4.0/css/all.min.css จาก https://cdnjs.com/libraries/font-awesome/6.4.0 -->
     <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.120.0/dist/umd/supabase.js" crossorigin="anonymous"></script>
 
     <style>
@@ -84,7 +102,7 @@
                         <label for="adminEmail" class="block text-xs font-semibold text-slate-700 mb-1">อีเมลผู้ดูแลระบบ</label>
                         <div class="relative">
                             <i class="fa-solid fa-envelope absolute left-3 top-3 text-slate-400 text-sm" aria-hidden="true"></i>
-                            <input type="email" id="adminEmail" name="email" autocomplete="email" required placeholder="admin@kmitl.ac.th" class="w-full pl-9 pr-3 py-2.5 rounded-xl border border-slate-300 text-sm focus:ring-2 focus:ring-amber-500 focus:outline-none">
+                            <input type="email" id="adminEmail" name="email" autocomplete="email" required placeholder="name@example.com" class="w-full pl-9 pr-3 py-2.5 rounded-xl border border-slate-300 text-sm focus:ring-2 focus:ring-amber-500 focus:outline-none">
                         </div>
                     </div>
 
@@ -124,7 +142,7 @@
                     <div class="relative flex-grow sm:w-64">
                         <label for="userSearchInput" class="sr-only">ค้นหาชื่อ หรืออีเมล</label>
                         <i class="fa-solid fa-magnifying-glass absolute left-3 top-3 text-slate-400 text-xs" aria-hidden="true"></i>
-                        <input type="text" id="userSearchInput" placeholder="ค้นหาชื่อ หรืออีเมล..." class="w-full pl-8 pr-3 py-2 rounded-xl border border-slate-300 text-xs focus:ring-2 focus:ring-amber-500 focus:outline-none">
+                        <input type="text" id="userSearchInput" maxlength="100" autocomplete="off" placeholder="ค้นหาชื่อ หรืออีเมล..." class="w-full pl-8 pr-3 py-2 rounded-xl border border-slate-300 text-xs focus:ring-2 focus:ring-amber-500 focus:outline-none">
                     </div>
                     <button type="button" id="refreshUsersBtn" class="px-3.5 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-semibold transition flex items-center space-x-1">
                         <i id="refreshUsersIcon" class="fa-solid fa-arrows-rotate" aria-hidden="true"></i>
@@ -143,7 +161,8 @@
                                 <th class="py-3.5 px-4 font-semibold">อีเมลผู้ขอใช้บริการ</th>
                                 <th class="py-3.5 px-4 font-semibold text-center">
                                     <span class="hidden sm:inline">การจัดการ</span>
-                                    <i class="fa-solid fa-sliders sm:hidden text-slate-600 text-sm" title="การจัดการ" aria-label="การจัดการ"></i>
+                                    <i class="fa-solid fa-sliders sm:hidden text-slate-600 text-sm" title="การจัดการ" aria-hidden="true"></i>
+                                    <span class="sr-only sm:hidden">การจัดการ</span>
                                 </th>
                             </tr>
                         </thead>
@@ -195,6 +214,22 @@
         // ชื่อ Edge Function สำหรับลบผู้ใช้ทั้งใน auth.users และ profiles (ใช้ service_role + ON DELETE CASCADE)
         const DELETE_USER_EDGE_FUNCTION = "delete-user";
 
+        /**
+         * ป้องกัน Clickjacking ระดับหน้าเว็บ (เสริมจาก HTTP Header frame-ancestors ซึ่งบาง Hosting เช่น GitHub Pages ตั้งไม่ได้)
+         * ตรวจว่าหน้านี้ถูกฝังอยู่ใน iframe ของ "โดเมนอื่น" หรือไม่ หากใช่ จะไม่อนุญาตให้ลบสมาชิก
+         * (ไม่กระทบการแสดงผล และไม่กระทบการใช้งานปกติที่เปิดหน้าเว็บโดยตรง)
+         */
+        function isFramedByOtherOrigin() {
+            try {
+                if (window.self === window.top) return false;
+                // ถ้าอ่าน location ของหน้าแม่ได้ แปลว่าเป็นโดเมนเดียวกัน
+                return window.top.location.origin !== window.location.origin;
+            } catch (_) {
+                // อ่านไม่ได้ = ถูกฝังโดยโดเมนอื่น
+                return true;
+            }
+        }
+
         let supabaseClient = null;
         try {
             if (typeof supabase !== 'undefined' && supabase.createClient) {
@@ -213,16 +248,28 @@
         let searchDebounceTimer = null;
         let latestFetchRequestId = 0;
 
+        // Count Cache: นับจำนวนทั้งหมด (count: 'exact') เฉพาะเมื่อจำเป็น
+        // (โหลดครั้งแรก / เปลี่ยนคำค้น / กดรีเฟรช / หลังลบ) ส่วนการเปลี่ยนหน้าใช้ค่าที่ cache ไว้
+        let cachedTotalUsers = null;
+        let needsCountRefresh = true;
+        let currentFetchController = null;
+
         // Auth & UI State Flags
         let isAuthenticatedAdmin = false;
         let isHandlingManualLogin = false;
-        let isCheckingSession = false;
+        let sessionCheckPromise = null;
         let isSubmittingLogin = false;
         let isFetchingUsers = false;
+        let isDeletingUser = false;
+
+        // Resend Email Cooldown (กันการกดส่งอีเมลซ้ำถี่ ๆ จากหน้าเว็บ)
+        const RESEND_COOLDOWN_MS = 60000;
+        let resendCooldownUntil = 0;
 
         // Modal State
         let modalCloseTimer = null;
         let isModalOpen = false;
+        let lastFocusedElement = null;
 
         // =========================================================================
         // Initialization & Event Binding (ไม่ใช้ inline event handlers ใน HTML)
@@ -275,7 +322,14 @@
             [adminEmail, adminPassword].forEach((inputEl) => {
                 if (!inputEl) return;
                 inputEl.addEventListener('invalid', () => {
-                    inputEl.setCustomValidity('กรุณากรอกข้อมูล');
+                    // แยกข้อความกรณี "ยังไม่กรอก" กับ "รูปแบบอีเมลไม่ถูกต้อง"
+                    if (inputEl.validity.valueMissing) {
+                        inputEl.setCustomValidity('กรุณากรอกข้อมูล');
+                    } else if (inputEl.validity.typeMismatch) {
+                        inputEl.setCustomValidity('กรุณากรอกอีเมลให้ถูกต้อง');
+                    } else {
+                        inputEl.setCustomValidity('กรุณากรอกข้อมูลให้ถูกต้อง');
+                    }
                 });
                 inputEl.addEventListener('input', () => {
                     inputEl.setCustomValidity('');
@@ -317,6 +371,7 @@
             if (refreshUsersBtn) {
                 refreshUsersBtn.addEventListener('click', () => {
                     if (!isFetchingUsers) {
+                        needsCountRefresh = true;
                         fetchUsersData();
                     }
                 });
@@ -331,12 +386,74 @@
                 });
             }
 
-            // ปิด Modal เมื่อกดปุ่ม Escape
+            // ปิด Modal เมื่อกดปุ่ม Escape + กัน Focus หลุดออกนอก Modal (Focus Trap) เมื่อกด Tab
             document.addEventListener('keydown', (e) => {
-                if (e.key === 'Escape' && isModalOpen) {
+                if (!isModalOpen) return;
+
+                if (e.key === 'Escape') {
                     closePopup();
+                    return;
+                }
+
+                if (e.key === 'Tab') {
+                    trapModalFocus(e);
                 }
             });
+        }
+
+        /**
+         * วน Focus ให้อยู่ภายในปุ่มของ Modal เท่านั้น
+         */
+        function trapModalFocus(e) {
+            const content = document.getElementById('modalContent');
+            if (!content) return;
+            const focusables = Array.from(content.querySelectorAll('button:not([disabled])'));
+            if (focusables.length === 0) {
+                e.preventDefault();
+                return;
+            }
+            const first = focusables[0];
+            const last = focusables[focusables.length - 1];
+            const active = document.activeElement;
+
+            if (e.shiftKey && (active === first || !content.contains(active))) {
+                e.preventDefault();
+                last.focus();
+            } else if (!e.shiftKey && (active === last || !content.contains(active))) {
+                e.preventDefault();
+                first.focus();
+            }
+        }
+
+        /**
+         * แปลง Error จาก Supabase เป็นข้อความภาษาไทยแบบทั่วไป (ไม่แสดงรายละเอียดภายในของระบบให้ผู้ใช้เห็น)
+         * รายละเอียดจริงจะถูกบันทึกใน console สำหรับผู้พัฒนา
+         */
+        function toFriendlyErrorMessage(err, fallbackMessage) {
+            if (err) console.error(err);
+            const code = err && (err.code || err.error_code);
+            const status = err && (err.status || (err.context && err.context.status));
+
+            if (code === 'over_request_rate_limit' || code === 'over_email_send_rate_limit' || status === 429) {
+                return 'มีการทำรายการถี่เกินไป กรุณารอสักครู่แล้วลองใหม่';
+            }
+            if (status === 401 || status === 403 || code === '42501') {
+                return 'คุณไม่มีสิทธิ์ดำเนินการนี้ หรือเซสชันหมดอายุ กรุณาเข้าสู่ระบบใหม่';
+            }
+            if (err && (err.name === 'FunctionsFetchError' || (err.name === 'TypeError' && /fetch|network/i.test(String(err.message || ''))))) {
+                return 'ไม่สามารถเชื่อมต่อเซิร์ฟเวอร์ได้ กรุณาตรวจสอบอินเทอร์เน็ตแล้วลองใหม่';
+            }
+            return fallbackMessage;
+        }
+
+        /**
+         * ตรวจว่าเป็น Error จากการยกเลิก Request (AbortController) หรือไม่
+         */
+        function isAbortError(err) {
+            if (!err) return false;
+            if (err.name === 'AbortError') return true;
+            const msg = String(err.message || '');
+            return msg.includes('AbortError') || msg.toLowerCase().includes('aborted');
         }
 
         /**
@@ -400,15 +517,27 @@
         /**
          * ตรวจสอบ Session ปัจจุบันกับ Supabase Auth Server โดยตรงด้วย auth.getUser()
          */
-        async function checkAdminSession() {
-            if (isCheckingSession) return;
+        function checkAdminSession() {
+            // หากกำลังตรวจสอบอยู่ ให้ผู้เรียกรายอื่นรอผลจากการตรวจครั้งเดียวกัน (ไม่ยิงซ้ำ และไม่ทิ้งคำขอแบบเงียบ)
+            if (sessionCheckPromise) return sessionCheckPromise;
+            sessionCheckPromise = runAdminSessionCheck().finally(() => {
+                sessionCheckPromise = null;
+            });
+            return sessionCheckPromise;
+        }
+
+        async function runAdminSessionCheck() {
             if (!ensureSupabaseClient()) {
                 showLoginGate();
                 return;
             }
 
-            isCheckingSession = true;
+            // หากยืนยันสิทธิ์ Admin แล้ว ไม่ต้องตรวจซ้ำและไม่โหลดข้อมูลซ้ำ
+            if (isAuthenticatedAdmin) return;
+
             try {
+                // getSession() อ่านจากเครื่อง (ไม่ยิง Network) ใช้กรองกรณียังไม่เคยล็อกอิน
+                // getUser() ยืนยัน token + สิทธิ์ล่าสุดกับเซิร์ฟเวอร์ (1 Network Call ต่อการตรวจ 1 ครั้ง)
                 // ตรวจสอบเบื้องต้นว่ามี session อยู่ในเครื่องหรือไม่ เพื่อลด error call เมื่อยังไม่เคยล็อกอิน
                 const { data: { session } } = await supabaseClient.auth.getSession();
                 if (!session) {
@@ -428,6 +557,7 @@
 
                 if (checkUserIsAdmin(user)) {
                     isAuthenticatedAdmin = true;
+                    needsCountRefresh = true;
                     showDashboard();
                     await fetchUsersData();
                 } else {
@@ -440,8 +570,6 @@
                 console.error("Session check error:", err);
                 isAuthenticatedAdmin = false;
                 showLoginGate();
-            } finally {
-                isCheckingSession = false;
             }
         }
 
@@ -483,15 +611,19 @@
                 const { data, error } = await supabaseClient.auth.signInWithPassword({ email, password });
 
                 if (error) {
-                    if (error.message && error.message.includes("Email not confirmed")) {
+                    // ตรวจจาก error.code เป็นหลัก (คงที่กว่าข้อความภาษาอังกฤษ) และใช้ข้อความเป็นทางสำรอง
+                    const errCode = error.code || '';
+                    const errMsg = String(error.message || '').toLowerCase();
+
+                    if (errCode === 'email_not_confirmed' || errMsg.includes('email not confirmed')) {
                         document.getElementById('resendBlock').classList.remove('hidden');
                         showPopup("แจ้งเตือน", "บัญชีนี้ยังไม่ได้ยืนยันอีเมล! กรุณากดส่งอีเมลยืนยันด้านล่าง", "warning");
                         return;
                     }
-                    if (error.message && error.message.toLowerCase().includes('invalid login credentials')) {
+                    if (errCode === 'invalid_credentials' || errMsg.includes('invalid login credentials')) {
                         throw new Error('อีเมลหรือรหัสผ่านผิดพลาด');
                     }
-                    throw error;
+                    throw new Error(toFriendlyErrorMessage(error, 'อีเมลหรือรหัสผ่านผิดพลาด'));
                 }
 
                 if (data && data.user) {
@@ -499,8 +631,12 @@
                         isAuthenticatedAdmin = true;
                         currentPage = 1;
                         currentSearchQuery = '';
+                        needsCountRefresh = true;
                         const searchInput = document.getElementById('userSearchInput');
                         if (searchInput) searchInput.value = '';
+                        // ซ่อนกล่องส่งอีเมลยืนยันที่อาจค้างจากการล็อกอินครั้งก่อน (กลับสู่สถานะเริ่มต้นของหน้า)
+                        const resendBlock = document.getElementById('resendBlock');
+                        if (resendBlock) resendBlock.classList.add('hidden');
 
                         showPopup("เข้าสู่ระบบสำเร็จ", `ยินดีต้อนรับผู้ดูแลระบบ: ${data.user.email || ''}`, "success");
                         showDashboard();
@@ -528,6 +664,18 @@
                 return;
             }
 
+            // กันการกดส่งซ้ำถี่ ๆ (Cooldown 60 วินาที)
+            const now = Date.now();
+            if (now < resendCooldownUntil) {
+                const waitSec = Math.ceil((resendCooldownUntil - now) / 1000);
+                showPopup("แจ้งเตือน", `กรุณารอ ${waitSec} วินาที ก่อนส่งอีเมลยืนยันอีกครั้ง`, "warning");
+                return;
+            }
+
+            const resendBtn = document.getElementById('resendEmailBtn');
+            if (resendBtn) resendBtn.disabled = true;
+            resendCooldownUntil = now + RESEND_COOLDOWN_MS;
+
             try {
                 const { error } = await supabaseClient.auth.resend({
                     type: 'signup',
@@ -536,7 +684,9 @@
                 if (error) throw error;
                 showPopup("สำเร็จ", `ระบบส่งลิงก์ยืนยันไปยัง ${email} เรียบร้อยแล้ว!`, "success");
             } catch (err) {
-                showPopup("เกิดข้อผิดพลาด", "ไม่สามารถส่งอีเมลได้: " + ((err && err.message) || "ไม่ทราบสาเหตุ"), "error");
+                showPopup("เกิดข้อผิดพลาด", "ไม่สามารถส่งอีเมลได้: " + toFriendlyErrorMessage(err, "กรุณาลองใหม่อีกครั้งภายหลัง"), "error");
+            } finally {
+                if (resendBtn) resendBtn.disabled = false;
             }
         }
 
@@ -556,7 +706,14 @@
             isAuthenticatedAdmin = false;
             currentPage = 1;
             currentSearchQuery = '';
+            cachedTotalUsers = null;
+            needsCountRefresh = true;
             latestFetchRequestId++;
+            if (currentFetchController) {
+                currentFetchController.abort();
+                currentFetchController = null;
+            }
+            setRefreshLoadingState(false);
             if (searchDebounceTimer) {
                 clearTimeout(searchDebounceTimer);
                 searchDebounceTimer = null;
@@ -586,6 +743,19 @@
             if (refreshIcon) {
                 refreshIcon.classList.toggle('fa-spin', isLoading);
             }
+            // ล็อกปุ่มเปลี่ยนหน้าระหว่างโหลด เพื่อไม่ให้กดรัวจนยิง Request ซ้อน (ไม่เปลี่ยนสี/รูปแบบปุ่ม)
+            const pageButtons = document.querySelectorAll('#paginationButtons button');
+            pageButtons.forEach((btn) => {
+                if (isLoading) {
+                    btn.dataset.lockedByFetch = btn.disabled ? 'already' : 'locked';
+                    btn.disabled = true;
+                } else if (btn.dataset.lockedByFetch === 'locked') {
+                    btn.disabled = false;
+                    delete btn.dataset.lockedByFetch;
+                } else {
+                    delete btn.dataset.lockedByFetch;
+                }
+            });
         }
 
         /**
@@ -595,8 +765,18 @@
         async function fetchUsersData() {
             if (!ensureSupabaseClient()) return;
 
+            // ยกเลิก Request เดิมที่ยังค้างอยู่จริง (ไม่ใช่แค่ทิ้งผลลัพธ์) เพื่อลดภาระเครือข่าย/ฐานข้อมูล
+            if (currentFetchController) {
+                currentFetchController.abort();
+            }
+            const controller = new AbortController();
+            currentFetchController = controller;
+
             const requestId = ++latestFetchRequestId;
             setRefreshLoadingState(true);
+
+            // นับจำนวนทั้งหมดเฉพาะเมื่อจำเป็น (เปลี่ยนหน้าเฉย ๆ ใช้ค่าที่ cache ไว้)
+            const shouldCount = needsCountRefresh || cachedTotalUsers === null;
 
             try {
                 const from = (currentPage - 1) * pageSize;
@@ -604,7 +784,7 @@
 
                 let query = supabaseClient
                     .from('profiles')
-                    .select('id, full_name, email', { count: 'exact' })
+                    .select('id, full_name, email', shouldCount ? { count: 'exact' } : undefined)
                     .eq('role', 'user');
 
                 if (currentSearchQuery) {
@@ -623,23 +803,46 @@
 
                 const { data, count, error } = await query
                     .order('created_at', { ascending: false })
-                    .range(from, to);
+                    .range(from, to)
+                    .abortSignal(controller.signal);
 
-                // ป้องกัน Race Condition หากมีคำขอใหม่กว่าเสร็จไปแล้ว
-                if (requestId !== latestFetchRequestId) return;
+                // ป้องกัน Race Condition หากมีคำขอใหม่กว่าเสร็จไปแล้ว หรือถูกยกเลิก
+                if (requestId !== latestFetchRequestId || controller.signal.aborted) return;
 
                 if (error) {
-                    showPopup("ข้อผิดพลาด", "ไม่สามารถดึงข้อมูลได้: " + error.message, "error");
+                    if (isAbortError(error)) return;
+                    showPopup("ข้อผิดพลาด", "ไม่สามารถดึงข้อมูลได้: " + toFriendlyErrorMessage(error, "กรุณาลองใหม่อีกครั้ง"), "error");
                     return;
                 }
 
                 const rows = Array.isArray(data) ? data : [];
-                const totalUsers = typeof count === 'number' ? count : rows.length;
+
+                let totalUsers;
+                if (shouldCount && typeof count === 'number') {
+                    totalUsers = count;
+                    cachedTotalUsers = count;
+                    needsCountRefresh = false;
+                } else if (cachedTotalUsers !== null) {
+                    totalUsers = cachedTotalUsers;
+                } else {
+                    totalUsers = from + rows.length;
+                }
+
+                // หากหน้าปัจจุบันว่างแต่ใช้ค่า count จาก cache อยู่ แปลว่าข้อมูลเปลี่ยน (เช่น มีการลบจากที่อื่น) -> นับใหม่
+                if (rows.length === 0 && !shouldCount && cachedTotalUsers > 0) {
+                    needsCountRefresh = true;
+                    currentFetchController = null;
+                    setRefreshLoadingState(false);
+                    await fetchUsersData();
+                    return;
+                }
+
                 const totalPages = Math.ceil(totalUsers / pageSize) || 1;
 
                 // กรณีลบรายการสุดท้ายของหน้าปัจจุบันจนหน้าว่าง ให้ย้อนกลับไปหน้าสุดท้ายที่มีข้อมูล
                 if (rows.length === 0 && totalUsers > 0 && currentPage > totalPages) {
                     currentPage = totalPages;
+                    currentFetchController = null;
                     setRefreshLoadingState(false);
                     await fetchUsersData();
                     return;
@@ -651,11 +854,14 @@
                 renderUsersTable(rows);
                 renderPaginationControls(totalUsers, totalPages, startIndex, endIndex);
             } catch (e) {
-                if (requestId !== latestFetchRequestId) return;
+                if (requestId !== latestFetchRequestId || isAbortError(e)) return;
                 console.error("Fetch users error:", e);
                 showPopup("ข้อผิดพลาด", "เกิดข้อผิดพลาดในการเชื่อมต่อเพื่อดึงข้อมูล", "error");
             } finally {
                 if (requestId === latestFetchRequestId) {
+                    if (currentFetchController === controller) {
+                        currentFetchController = null;
+                    }
                     setRefreshLoadingState(false);
                 }
             }
@@ -843,13 +1049,40 @@
         }
 
         /**
+         * ตรวจว่า Error จาก Edge Function เกิดจาก "ยังไม่ได้ deploy ฟังก์ชัน" จริงหรือไม่
+         * - ต้องเป็น HTTP 404 และข้อความจาก Supabase Gateway ระบุว่าไม่พบฟังก์ชันเท่านั้น
+         * - Network Error / CORS / 404 ที่ฟังก์ชันส่งกลับมาเอง จะไม่นับเป็น "ยังไม่ deploy" (ไม่ fallback แบบเงียบอีกต่อไป)
+         */
+        async function isEdgeFunctionNotDeployed(fnError) {
+            const response = fnError && fnError.context;
+            if (!response || response.status !== 404) return false;
+            try {
+                const bodyText = typeof response.clone === 'function'
+                    ? await response.clone().text()
+                    : '';
+                return /requested function was not found/i.test(bodyText);
+            } catch (_) {
+                return false;
+            }
+        }
+
+        /**
          * ดำเนินการลบสมาชิก:
-         * 1. เรียก Edge Function 'delete-user' (ที่ใช้ service_role ลบ auth.users + ON DELETE CASCADE ลบ profiles
-         *    และสามารถบันทึก audit log หรือทำ soft delete ในฝั่งเซิร์ฟเวอร์ได้ที่จุดนี้)
-         * 2. หากยังไม่ได้ deploy Edge Function 'delete-user' บน Supabase จะ fallback ไปลบแถวในตาราง profiles ตามเดิม
+         * 1. เรียก Edge Function 'delete-user' (ใช้ service_role ลบ auth.users + ON DELETE CASCADE ลบ profiles)
+         * 2. Fallback ลบแถวในตาราง profiles จะทำ "เฉพาะ" เมื่อ Supabase ยืนยันว่ายังไม่ได้ deploy ฟังก์ชันเท่านั้น
+         *    (หมายเหตุ: กรณีนี้บัญชีใน auth.users จะยังอยู่ ควร deploy Edge Function ให้เรียบร้อย)
+         * 3. ป้องกันการกดลบซ้อนระหว่างที่กำลังลบอยู่
          */
         function confirmDeleteUser(userId, userName) {
             if (!ensureSupabaseClient()) return;
+            if (isFramedByOtherOrigin()) {
+                showPopup("ไม่อนุญาตให้ดำเนินการ", "ไม่สามารถลบสมาชิกได้ขณะหน้านี้ถูกเปิดอยู่ภายในเว็บไซต์อื่น กรุณาเปิดหน้าเว็บโดยตรง", "error");
+                return;
+            }
+            if (isDeletingUser) {
+                showPopup("แจ้งเตือน", "ระบบกำลังลบข้อมูลรายการก่อนหน้า กรุณารอสักครู่", "warning");
+                return;
+            }
 
             // สร้างข้อความยืนยันด้วย DOM เพื่อไม่ผ่าน innerHTML
             const confirmMessageFragment = document.createDocumentFragment();
@@ -860,41 +1093,30 @@
 
             showConfirmPopup("ยืนยันการลบสมาชิก", confirmMessageFragment, async () => {
                 if (!ensureSupabaseClient()) return;
+                if (isDeletingUser || isFramedByOtherOrigin()) return;
 
+                isDeletingUser = true;
                 try {
                     let deletedViaEdgeFunction = false;
 
-                    // พยายามลบผ่าน Edge Function ก่อน เพื่อลบบัญชีใน auth.users ให้สมบูรณ์
-                    try {
-                        const { data: fnData, error: fnError } = await supabaseClient.functions.invoke(
-                            DELETE_USER_EDGE_FUNCTION,
-                            { body: { userId } }
-                        );
+                    // ลบผ่าน Edge Function เพื่อลบบัญชีใน auth.users ให้สมบูรณ์
+                    const { data: fnData, error: fnError } = await supabaseClient.functions.invoke(
+                        DELETE_USER_EDGE_FUNCTION,
+                        { body: { userId } }
+                    );
 
-                        if (!fnError) {
-                            if (fnData && fnData.error) {
-                                throw new Error(fnData.error);
-                            }
-                            deletedViaEdgeFunction = true;
-                        } else {
-                            // ตรวจสอบว่า error เกิดจากยังไม่ได้ deploy Edge Function (404 / FunctionsFetchError) หรือเป็น error จริงจากสิทธิ์/เซิร์ฟเวอร์
-                            const status = fnError.context && fnError.context.status;
-                            const isFunctionUnavailable = fnError.name === 'FunctionsFetchError' || status === 404;
-
-                            if (!isFunctionUnavailable) {
-                                throw fnError;
-                            }
+                    if (!fnError) {
+                        if (fnData && fnData.error) {
+                            throw new Error(String(fnData.error));
                         }
-                    } catch (edgeErr) {
-                        const status = edgeErr && edgeErr.context && edgeErr.context.status;
-                        const isFunctionUnavailable = edgeErr && (edgeErr.name === 'FunctionsFetchError' || status === 404);
-                        if (!isFunctionUnavailable) {
-                            throw edgeErr;
-                        }
+                        deletedViaEdgeFunction = true;
+                    } else if (!(await isEdgeFunctionNotDeployed(fnError))) {
+                        throw fnError;
                     }
 
-                    // Fallback: หากยังไม่มี Edge Function ให้ลบจากตาราง profiles ตามโครงสร้างเดิม
+                    // Fallback: เฉพาะกรณียังไม่ได้ deploy Edge Function -> ลบจากตาราง profiles ตามโครงสร้างเดิม
                     if (!deletedViaEdgeFunction) {
+                        console.warn("Edge Function 'delete-user' ยังไม่ได้ deploy: ลบเฉพาะแถวใน profiles (บัญชีใน auth.users ยังอยู่)");
                         const { data, error } = await supabaseClient
                             .from('profiles')
                             .delete()
@@ -910,9 +1132,16 @@
                     }
 
                     showPopup("สำเร็จ", "ลบข้อมูลสมาชิกเรียบร้อยแล้ว", "success");
+                    needsCountRefresh = true;
                     await fetchUsersData();
                 } catch (err) {
-                    showPopup("เกิดข้อผิดพลาด", "เกิดข้อผิดพลาดในการลบ: " + ((err && err.message) || "ไม่ทราบสาเหตุ"), "error");
+                    const isOwnFunctionMessage = err instanceof Error && err.name === 'Error' && !err.context && !err.code;
+                    const message = isOwnFunctionMessage
+                        ? err.message
+                        : toFriendlyErrorMessage(err, "ไม่ทราบสาเหตุ กรุณาลองใหม่อีกครั้ง");
+                    showPopup("เกิดข้อผิดพลาด", "เกิดข้อผิดพลาดในการลบ: " + message, "error");
+                } finally {
+                    isDeletingUser = false;
                 }
             });
         }
@@ -926,6 +1155,7 @@
                 if (value !== currentSearchQuery) {
                     currentSearchQuery = value;
                     currentPage = 1;
+                    needsCountRefresh = true;
                     fetchUsersData();
                 }
             }, 350);
@@ -946,6 +1176,25 @@
         // =========================================================================
         // POPUP MODAL SYSTEM (ปลอดภัยจาก XSS 100% + แก้ Timer ซ้อน + Accessibility)
         // =========================================================================
+
+        /**
+         * ทำให้พื้นหลัง (header/main/footer) กด/โฟกัสไม่ได้ขณะ Modal เปิด และจำปุ่มเดิมไว้เพื่อคืนโฟกัสเมื่อปิด
+         * (ไม่มีผลต่อสีหรือรูปแบบการแสดงผล)
+         */
+        function setBackgroundInert(isInert) {
+            if (isInert && !isModalOpen) {
+                const active = document.activeElement;
+                const modal = document.getElementById('customModal');
+                lastFocusedElement = (active && active !== document.body && !(modal && modal.contains(active))) ? active : null;
+            }
+            document.querySelectorAll('body > header, body > main, body > footer').forEach((el) => {
+                if (isInert) {
+                    el.setAttribute('inert', '');
+                } else {
+                    el.removeAttribute('inert');
+                }
+            });
+        }
 
         function cancelPendingModalClose() {
             if (modalCloseTimer) {
@@ -990,6 +1239,7 @@
             okBtn.addEventListener('click', closePopup);
             actionsEl.appendChild(okBtn);
 
+            setBackgroundInert(true);
             isModalOpen = true;
             modal.setAttribute('aria-hidden', 'false');
             modal.classList.remove('opacity-0', 'pointer-events-none');
@@ -1042,6 +1292,7 @@
             actionsEl.appendChild(cancelBtn);
             actionsEl.appendChild(confirmBtn);
 
+            setBackgroundInert(true);
             isModalOpen = true;
             modal.setAttribute('aria-hidden', 'false');
             modal.classList.remove('opacity-0', 'pointer-events-none');
@@ -1056,6 +1307,14 @@
 
             isModalOpen = false;
             modal.setAttribute('aria-hidden', 'true');
+            setBackgroundInert(false);
+
+            // คืนโฟกัสไปยังปุ่มเดิม (ถ้ายังอยู่บนหน้า และ Modal ไม่ได้ถูกเปิดใหม่ทันที)
+            const returnTarget = lastFocusedElement;
+            lastFocusedElement = null;
+            if (returnTarget && returnTarget.isConnected && typeof returnTarget.focus === 'function') {
+                returnTarget.focus();
+            }
             content.classList.remove('scale-100', 'opacity-100');
             content.classList.add('scale-95', 'opacity-0');
 
